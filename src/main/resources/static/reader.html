@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>读者 - 图书管理系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="common.css">
+    <style>
+        .book-card { transition: all 0.3s; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; cursor: pointer; }
+        .book-card:hover { box-shadow: 0 8px 25px rgba(0,0,0,0.1); transform: translateY(-2px); }
+        .book-cover { height: 200px; background: #f0f2f5; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+        .book-cover img { max-height: 100%; max-width: 100%; object-fit: cover; }
+        .status-badge { padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+        .status-borrowing { background: #dbeafe; color: #2563eb; }
+        .status-returned { background: #d1fae5; color: #059669; }
+        .status-overdue { background: #fee2e2; color: #dc2626; }
+        .nav-tabs .nav-link { color: #666; font-weight: 500; border: none; padding: 12px 24px; }
+        .nav-tabs .nav-link.active { color: #667eea; border-bottom: 3px solid #667eea; background: transparent; }
+    </style>
+</head>
+<body>
+<nav class="navbar navbar-expand-lg" style="background:linear-gradient(135deg,#667eea,#764ba2);">
+    <div class="container-fluid">
+        <a class="navbar-brand text-white fw-bold" href="#"><i class="fas fa-book-reader me-2"></i>图书管理系统</a>
+        <div class="d-flex align-items-center">
+            <span class="text-white me-3" id="userInfo"></span>
+            <button class="btn btn-outline-light btn-sm" onclick="logout()"><i class="fas fa-sign-out-alt me-1"></i>退出</button>
+        </div>
+    </div>
+</nav>
+
+<div class="container-fluid mt-4">
+    <ul class="nav nav-tabs mb-4" id="readerTabs">
+        <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#booksTab"><i class="fas fa-search me-1"></i>图书检索</a></li>
+        <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#myBorrowsTab"><i class="fas fa-list me-1"></i>我的借阅</a></li>
+    </ul>
+
+    <div class="tab-content">
+        <!-- 图书检索 Tab -->
+        <div class="tab-pane fade show active" id="booksTab">
+            <div class="d-flex gap-2 mb-3">
+                <input type="text" class="form-control" id="bookKeyword" placeholder="搜索书名、作者、ISBN..." style="max-width:400px;">
+                <button class="btn btn-primary" onclick="loadBooks()"><i class="fas fa-search me-1"></i>搜索</button>
+            </div>
+            <div class="row" id="bookList"></div>
+        </div>
+
+        <!-- 我的借阅 Tab -->
+        <div class="tab-pane fade" id="myBorrowsTab">
+            <div class="d-flex gap-2 mb-3">
+                <select class="form-select" id="borrowStatusFilter" style="width:150px;">
+                    <option value="">全部</option><option value="borrowing">借阅中</option><option value="returned">已归还</option>
+                </select>
+                <button class="btn btn-primary" onclick="loadMyBorrows()"><i class="fas fa-filter me-1"></i>筛选</button>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead><tr><th>封面</th><th>书名</th><th>作者</th><th>ISBN</th><th>借阅日期</th><th>应还日期</th><th>归还日期</th><th>状态</th><th>操作</th></tr></thead>
+                    <tbody id="borrowTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+<script src="common.js"></script>
+<script>
+let currentUser = null;
+
+async function init() {
+    currentUser = await checkAuth('reader');
+    if (!currentUser) return;
+    loadBooks();
+}
+
+async function loadBooks() {
+    const keyword = document.getElementById('bookKeyword').value;
+    const res = await apiRequest(`/api/reader/books?keyword=${encodeURIComponent(keyword)}`);
+    const container = document.getElementById('bookList');
+    if (res && res.code === 200) {
+        container.innerHTML = res.data.map(b => `
+            <div class="col-md-4 col-lg-3 mb-4">
+                <div class="book-card">
+                    <div class="book-cover">
+                        <img src="${b.coverImage || 'images/default-course.jpg'}" alt="${b.title}" onerror="this.src='images/default-course.jpg'">
+                    </div>
+                    <div class="p-3">
+                        <h6 class="mb-1 fw-bold">${b.title}</h6>
+                        <p class="text-muted small mb-1">${b.author || '未知作者'} | ${b.publisher || ''}</p>
+                        <p class="text-muted small mb-2">${b.category || ''} | ISBN: ${b.isbn || '-'}</p>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="small ${b.availableCopies > 0 ? 'text-success' : 'text-danger'}">
+                                <i class="fas ${b.availableCopies > 0 ? 'fa-check-circle' : 'fa-times-circle'} me-1"></i>
+                                可借: ${b.availableCopies || 0}/${b.totalCopies || 0}
+                            </span>
+                            <button class="btn btn-sm ${b.isBorrowed ? 'btn-secondary' : 'btn-primary'}" 
+                                    ${b.isBorrowed || b.availableCopies <= 0 ? 'disabled' : ''} 
+                                    onclick="borrowBook(${b.bookId})">
+                                ${b.isBorrowed ? '已借阅' : '借阅'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>`).join('');
+    } else { container.innerHTML = '<div class="col-12 text-center text-muted py-5">暂无图书数据</div>'; }
+}
+
+async function borrowBook(bookId) {
+    const confirmed = await showConfirm('确认借阅该图书吗？借阅期限为30天。');
+    if (!confirmed) return;
+    const res = await apiRequest('/api/reader/borrows', { method: 'POST', body: { bookId } });
+    if (res && res.code === 200) { await showAlert('借阅成功！'); loadBooks(); }
+    else { await showAlert(res?.message || '借阅失败'); }
+}
+
+async function loadMyBorrows() {
+    const status = document.getElementById('borrowStatusFilter').value;
+    const res = await apiRequest(`/api/reader/borrows?status=${encodeURIComponent(status)}`);
+    const tbody = document.getElementById('borrowTableBody');
+    if (res && res.code === 200) {
+        tbody.innerHTML = res.data.map(r => `
+            <tr>
+                <td><img src="${r.coverImage || 'images/default-course.jpg'}" style="width:36px;height:45px;object-fit:cover;border-radius:4px;" onerror="this.src='images/default-course.jpg'"></td>
+                <td><strong>${r.bookTitle}</strong></td>
+                <td>${r.author || '-'}</td>
+                <td>${r.isbn || '-'}</td>
+                <td>${r.borrowDate || '-'}</td>
+                <td>${r.dueDate || '-'}</td>
+                <td>${r.returnDate || '-'}</td>
+                <td><span class="status-badge ${r.status === 'borrowing' ? 'status-borrowing' : 'status-returned'}">${r.status === 'borrowing' ? '借阅中' : '已归还'}</span></td>
+                <td>${r.status === 'borrowing' ? `<button class="btn btn-sm btn-outline-success" onclick="returnBook(${r.recordId})"><i class="fas fa-undo me-1"></i>归还</button>` : '-'}</td>
+            </tr>`).join('');
+    } else { tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">暂无借阅记录</td></tr>'; }
+}
+
+async function returnBook(recordId) {
+    const confirmed = await showConfirm('确定要归还该图书吗？');
+    if (!confirmed) return;
+    const res = await apiRequest(`/api/reader/borrows/${recordId}/return`, { method: 'POST' });
+    if (res && res.code === 200) { await showAlert('归还成功！'); loadMyBorrows(); loadBooks(); }
+    else { await showAlert(res?.message || '归还失败'); }
+}
+
+document.getElementById('bookKeyword').addEventListener('keyup', e => { if (e.key === 'Enter') loadBooks(); });
+document.querySelector('a[href="#myBorrowsTab"]').addEventListener('click', loadMyBorrows);
+
+init();
+</script>
+</body>
+</html>

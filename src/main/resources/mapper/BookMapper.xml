@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.example.mapper.BookMapper">
+
+    <resultMap id="AdminBookVOMap" type="org.example.vo.AdminBookVO">
+        <id column="book_id" property="bookId"/>
+        <result column="isbn" property="isbn"/>
+        <result column="title" property="title"/>
+        <result column="author" property="author"/>
+        <result column="publisher" property="publisher"/>
+        <result column="publish_year" property="publishYear"/>
+        <result column="category" property="category"/>
+        <result column="description" property="description"/>
+        <result column="cover_image" property="coverImage"/>
+        <result column="total_copies" property="totalCopies"/>
+        <result column="available_copies" property="availableCopies"/>
+        <result column="location" property="location"/>
+        <result column="price" property="price"/>
+        <result column="is_active" property="isActive"/>
+    </resultMap>
+
+    <resultMap id="ReaderBookVOMap" type="org.example.vo.ReaderBookVO">
+        <id column="book_id" property="bookId"/>
+        <result column="isbn" property="isbn"/>
+        <result column="title" property="title"/>
+        <result column="author" property="author"/>
+        <result column="publisher" property="publisher"/>
+        <result column="publish_year" property="publishYear"/>
+        <result column="category" property="category"/>
+        <result column="description" property="description"/>
+        <result column="cover_image" property="coverImage"/>
+        <result column="total_copies" property="totalCopies"/>
+        <result column="available_copies" property="availableCopies"/>
+        <result column="location" property="location"/>
+        <result column="price" property="price"/>
+        <result column="is_borrowed" property="isBorrowed"/>
+        <result column="is_favorite" property="isFavorite"/>
+    </resultMap>
+
+    <resultMap id="LibrarianBookVOMap" type="org.example.vo.LibrarianBookVO">
+        <id column="book_id" property="bookId"/>
+        <result column="isbn" property="isbn"/>
+        <result column="title" property="title"/>
+        <result column="author" property="author"/>
+        <result column="publisher" property="publisher"/>
+        <result column="publish_year" property="publishYear"/>
+        <result column="category" property="category"/>
+        <result column="description" property="description"/>
+        <result column="cover_image" property="coverImage"/>
+        <result column="total_copies" property="totalCopies"/>
+        <result column="available_copies" property="availableCopies"/>
+        <result column="location" property="location"/>
+        <result column="price" property="price"/>
+        <result column="is_active" property="isActive"/>
+    </resultMap>
+
+    <select id="listBooks" resultMap="AdminBookVOMap">
+        SELECT * FROM book
+        <where>
+            <if test="isActive != null">
+                AND is_active = #{isActive}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                <choose>
+                    <when test="searchField == 'title'">
+                        AND title LIKE CONCAT('%', #{keyword}, '%')
+                    </when>
+                    <when test="searchField == 'author'">
+                        AND author LIKE CONCAT('%', #{keyword}, '%')
+                    </when>
+                    <when test="searchField == 'isbn'">
+                        AND isbn LIKE CONCAT('%', #{keyword}, '%')
+                    </when>
+                    <when test="searchField == 'category'">
+                        AND category LIKE CONCAT('%', #{keyword}, '%')
+                    </when>
+                    <otherwise>
+                        AND (title LIKE CONCAT('%', #{keyword}, '%')
+                        OR author LIKE CONCAT('%', #{keyword}, '%')
+                        OR isbn LIKE CONCAT('%', #{keyword}, '%'))
+                    </otherwise>
+                </choose>
+            </if>
+        </where>
+        ORDER BY book_id DESC
+    </select>
+
+    <select id="listReaderBooks" resultMap="ReaderBookVOMap">
+        SELECT b.*,
+               CASE WHEN brm.record_id IS NOT NULL THEN TRUE ELSE FALSE END AS is_borrowed,
+               CASE WHEN fav.book_id IS NOT NULL THEN TRUE ELSE FALSE END AS is_favorite
+        FROM book b
+        LEFT JOIN (SELECT book_id, record_id FROM borrow_record WHERE user_id = #{readerId} AND status = 'borrowing') brm ON b.book_id = brm.book_id
+        LEFT JOIN (SELECT book_id FROM favorite WHERE user_id = #{readerId}) fav ON b.book_id = fav.book_id
+        WHERE b.is_active = 1
+        <if test="keyword != null and keyword != ''">
+            AND (b.title LIKE CONCAT('%', #{keyword}, '%')
+            OR b.author LIKE CONCAT('%', #{keyword}, '%')
+            OR b.isbn LIKE CONCAT('%', #{keyword}, '%')
+            OR b.category LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY b.book_id DESC
+    </select>
+
+    <select id="listLibrarianBooks" resultMap="LibrarianBookVOMap">
+        SELECT * FROM book
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (title LIKE CONCAT('%', #{keyword}, '%')
+                OR author LIKE CONCAT('%', #{keyword}, '%')
+                OR isbn LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+        ORDER BY book_id DESC
+    </select>
+
+    <select id="findById" resultType="org.example.entity.Book">
+        SELECT * FROM book WHERE book_id = #{bookId}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="bookId">
+        INSERT INTO book (isbn, title, author, publisher, publish_year, category, description, cover_image, total_copies, available_copies, location, price, is_active)
+        VALUES (#{isbn}, #{title}, #{author}, #{publisher}, #{publishYear}, #{category}, #{description}, #{coverImage}, #{totalCopies}, #{totalCopies}, #{location}, #{price}, 1)
+    </insert>
+
+    <update id="update">
+        UPDATE book
+        SET isbn = #{isbn},
+            title = #{title},
+            author = #{author},
+            publisher = #{publisher},
+            publish_year = #{publishYear},
+            category = #{category},
+            description = #{description},
+            cover_image = #{coverImage},
+            total_copies = #{totalCopies},
+            location = #{location},
+            price = #{price}
+        WHERE book_id = #{bookId}
+    </update>
+
+    <update id="enable">
+        UPDATE book SET is_active = 1 WHERE book_id = #{bookId}
+    </update>
+
+    <update id="disable">
+        UPDATE book SET is_active = 0 WHERE book_id = #{bookId}
+    </update>
+
+    <update id="increaseAvailable">
+        UPDATE book SET available_copies = available_copies + 1 WHERE book_id = #{bookId}
+    </update>
+
+    <update id="decreaseAvailable">
+        UPDATE book SET available_copies = available_copies - 1 WHERE book_id = #{bookId} AND available_copies > 0
+    </update>
+
+    <select id="getCategories" resultType="string">
+        SELECT DISTINCT category FROM book WHERE category IS NOT NULL AND category != '' ORDER BY category
+    </select>
+
+    <select id="getAuthors" resultType="string">
+        SELECT DISTINCT author FROM book WHERE author IS NOT NULL AND author != '' ORDER BY author
+    </select>
+
+</mapper>

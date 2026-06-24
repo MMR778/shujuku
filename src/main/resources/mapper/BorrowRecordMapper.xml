@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.example.mapper.BorrowRecordMapper">
+
+    <resultMap id="ReaderBorrowVOMap" type="org.example.vo.ReaderBorrowVO">
+        <id column="record_id" property="recordId"/>
+        <result column="book_id" property="bookId"/>
+        <result column="isbn" property="isbn"/>
+        <result column="book_title" property="bookTitle"/>
+        <result column="author" property="author"/>
+        <result column="cover_image" property="coverImage"/>
+        <result column="borrow_date" property="borrowDate"/>
+        <result column="due_date" property="dueDate"/>
+        <result column="return_date" property="returnDate"/>
+        <result column="status" property="status"/>
+        <result column="fine_amount" property="fineAmount"/>
+        <result column="is_paid" property="isPaid"/>
+    </resultMap>
+
+    <resultMap id="LibrarianBorrowVOMap" type="org.example.vo.LibrarianBorrowVO">
+        <id column="record_id" property="recordId"/>
+        <result column="user_id" property="userId"/>
+        <result column="username" property="username"/>
+        <result column="reader_name" property="readerName"/>
+        <result column="phone" property="phone"/>
+        <result column="department" property="department"/>
+        <result column="book_id" property="bookId"/>
+        <result column="isbn" property="isbn"/>
+        <result column="book_title" property="bookTitle"/>
+        <result column="author" property="author"/>
+        <result column="borrow_date" property="borrowDate"/>
+        <result column="due_date" property="dueDate"/>
+        <result column="return_date" property="returnDate"/>
+        <result column="status" property="status"/>
+        <result column="fine_amount" property="fineAmount"/>
+        <result column="is_paid" property="isPaid"/>
+    </resultMap>
+
+    <resultMap id="AdminBorrowVOMap" type="org.example.vo.AdminBorrowVO">
+        <id column="record_id" property="recordId"/>
+        <result column="user_id" property="userId"/>
+        <result column="username" property="username"/>
+        <result column="reader_name" property="readerName"/>
+        <result column="book_id" property="bookId"/>
+        <result column="isbn" property="isbn"/>
+        <result column="book_title" property="bookTitle"/>
+        <result column="author" property="author"/>
+        <result column="borrow_date" property="borrowDate"/>
+        <result column="due_date" property="dueDate"/>
+        <result column="return_date" property="returnDate"/>
+        <result column="status" property="status"/>
+        <result column="fine_amount" property="fineAmount"/>
+        <result column="is_paid" property="isPaid"/>
+    </resultMap>
+
+    <select id="listReaderBorrows" resultMap="ReaderBorrowVOMap">
+        SELECT br.record_id, br.book_id, br.borrow_date, br.due_date, br.return_date,
+               br.status, br.fine_amount, br.is_paid,
+               b.isbn, b.title AS book_title, b.author, b.cover_image
+        FROM borrow_record br
+        JOIN book b ON br.book_id = b.book_id
+        WHERE br.user_id = #{readerId}
+        <if test="status != null and status != ''">
+            AND br.status = #{status}
+        </if>
+        ORDER BY br.borrow_date DESC
+    </select>
+
+    <select id="listLibrarianBorrows" resultMap="LibrarianBorrowVOMap">
+        SELECT br.record_id, br.user_id, br.book_id, br.borrow_date, br.due_date,
+               br.return_date, br.status, br.fine_amount, br.is_paid,
+               u.username, u.real_name AS reader_name, u.phone, u.department,
+               b.isbn, b.title AS book_title, b.author
+        FROM borrow_record br
+        JOIN users u ON br.user_id = u.user_id
+        JOIN book b ON br.book_id = b.book_id
+        <where>
+            <if test="status != null and status != ''">
+                AND br.status = #{status}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (u.username LIKE CONCAT('%', #{keyword}, '%')
+                OR u.real_name LIKE CONCAT('%', #{keyword}, '%')
+                OR b.title LIKE CONCAT('%', #{keyword}, '%')
+                OR b.isbn LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+        ORDER BY br.borrow_date DESC
+    </select>
+
+    <select id="listAllBorrows" resultMap="AdminBorrowVOMap">
+        SELECT br.record_id, br.user_id, br.book_id, br.borrow_date, br.due_date,
+               br.return_date, br.status, br.fine_amount, br.is_paid,
+               u.username, u.real_name AS reader_name,
+               b.isbn, b.title AS book_title, b.author
+        FROM borrow_record br
+        JOIN users u ON br.user_id = u.user_id
+        JOIN book b ON br.book_id = b.book_id
+        <where>
+            <if test="status != null and status != ''">
+                AND br.status = #{status}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (u.username LIKE CONCAT('%', #{keyword}, '%')
+                OR u.real_name LIKE CONCAT('%', #{keyword}, '%')
+                OR b.title LIKE CONCAT('%', #{keyword}, '%')
+                OR b.isbn LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+        ORDER BY br.borrow_date DESC
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="recordId">
+        INSERT INTO borrow_record (user_id, book_id, borrow_date, due_date, status, fine_amount, is_paid)
+        VALUES (#{userId}, #{bookId}, #{borrowDate}, #{dueDate}, 'borrowing', 0, 0)
+    </insert>
+
+    <update id="returnBook">
+        UPDATE borrow_record
+        SET status = 'returned', return_date = NOW()
+        WHERE record_id = #{recordId}
+    </update>
+
+    <update id="updateFine">
+        UPDATE borrow_record
+        SET fine_amount = #{fineAmount}
+        WHERE record_id = #{recordId}
+    </update>
+
+    <update id="payFine">
+        UPDATE borrow_record
+        SET is_paid = 1
+        WHERE record_id = #{recordId}
+    </update>
+
+    <select id="findById" resultType="org.example.entity.BorrowRecord">
+        SELECT * FROM borrow_record WHERE record_id = #{recordId}
+    </select>
+
+    <select id="isBookBorrowedByUser" resultType="boolean">
+        SELECT COUNT(*) > 0 FROM borrow_record
+        WHERE book_id = #{bookId} AND user_id = #{userId} AND status = 'borrowing'
+    </select>
+
+    <select id="countActiveBorrows" resultType="int">
+        SELECT COUNT(*) FROM borrow_record WHERE user_id = #{userId} AND status = 'borrowing'
+    </select>
+
+</mapper>

@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>管理员 - 图书管理系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="common.css">
+    <style>
+        .nav-tabs .nav-link { color: #666; font-weight: 500; border: none; padding: 12px 24px; }
+        .nav-tabs .nav-link.active { color: #667eea; border-bottom: 3px solid #667eea; background: transparent; }
+        .book-card { transition: all 0.3s; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
+        .book-card:hover { box-shadow: 0 8px 25px rgba(0,0,0,0.1); transform: translateY(-2px); }
+        .book-cover { height: 180px; background: #f0f2f5; display: flex; align-items: center; justify-content: center; }
+        .book-cover img { max-height: 100%; max-width: 100%; object-fit: cover; }
+        .status-badge { padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+        .status-borrowing { background: #dbeafe; color: #2563eb; }
+        .status-returned { background: #d1fae5; color: #059669; }
+        .status-overdue { background: #fee2e2; color: #dc2626; }
+        .table th { background: #f8fafc; font-weight: 600; color: #475569; }
+    </style>
+</head>
+<body>
+<nav class="navbar navbar-expand-lg" style="background:linear-gradient(135deg,#667eea,#764ba2);">
+    <div class="container-fluid">
+        <a class="navbar-brand text-white fw-bold" href="#"><i class="fas fa-book me-2"></i>图书管理系统</a>
+        <div class="d-flex align-items-center">
+            <span class="text-white me-3" id="userInfo"></span>
+            <button class="btn btn-outline-light btn-sm" onclick="logout()"><i class="fas fa-sign-out-alt me-1"></i>退出</button>
+        </div>
+    </div>
+</nav>
+
+<div class="container-fluid mt-4">
+    <ul class="nav nav-tabs mb-4" id="adminTabs">
+        <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#booksTab"><i class="fas fa-book-open me-1"></i>图书管理</a></li>
+        <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#borrowsTab"><i class="fas fa-exchange-alt me-1"></i>借阅管理</a></li>
+    </ul>
+
+    <div class="tab-content">
+        <!-- 图书管理 Tab -->
+        <div class="tab-pane fade show active" id="booksTab">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="d-flex gap-2">
+                    <input type="text" class="form-control" id="bookKeyword" placeholder="搜索图书..." style="width:250px;">
+                    <select class="form-select" id="bookSearchField" style="width:130px;">
+                        <option value="">全部</option><option value="title">书名</option><option value="author">作者</option><option value="isbn">ISBN</option><option value="category">分类</option>
+                    </select>
+                    <select class="form-select" id="bookActiveFilter" style="width:120px;">
+                        <option value="">全部状态</option><option value="1">已启用</option><option value="0">已停用</option>
+                    </select>
+                    <button class="btn btn-primary" onclick="loadBooks()"><i class="fas fa-search me-1"></i>搜索</button>
+                </div>
+                <button class="btn btn-success" onclick="showBookModal()"><i class="fas fa-plus me-1"></i>新增图书</button>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead><tr><th>ID</th><th>封面</th><th>ISBN</th><th>书名</th><th>作者</th><th>出版社</th><th>分类</th><th>总/可借</th><th>状态</th><th>操作</th></tr></thead>
+                    <tbody id="bookTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 借阅管理 Tab -->
+        <div class="tab-pane fade" id="borrowsTab">
+            <div class="d-flex gap-2 mb-3">
+                <input type="text" class="form-control" id="borrowKeyword" placeholder="搜索借阅记录..." style="width:250px;">
+                <select class="form-select" id="borrowStatusFilter" style="width:150px;">
+                    <option value="">全部状态</option><option value="borrowing">借阅中</option><option value="returned">已归还</option><option value="overdue">逾期</option>
+                </select>
+                <button class="btn btn-primary" onclick="loadBorrows()"><i class="fas fa-search me-1"></i>搜索</button>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead><tr><th>ID</th><th>读者</th><th>书名</th><th>ISBN</th><th>借阅日期</th><th>应还日期</th><th>归还日期</th><th>状态</th><th>罚款</th><th>操作</th></tr></thead>
+                    <tbody id="borrowTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 图书编辑 Modal -->
+<div class="modal fade" id="bookModal" tabindex="-1">
+    <div class="modal-dialog modal-lg"><div class="modal-content">
+        <div class="modal-header" style="background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;">
+            <h5 class="modal-title" id="bookModalTitle">新增图书</h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+            <form id="bookForm">
+                <input type="hidden" id="editBookId">
+                <div class="row g-3">
+                    <div class="col-md-6"><label class="form-label">ISBN</label><input type="text" class="form-control" id="fIsbn" required></div>
+                    <div class="col-md-6"><label class="form-label">书名</label><input type="text" class="form-control" id="fTitle" required></div>
+                    <div class="col-md-6"><label class="form-label">作者</label><input type="text" class="form-control" id="fAuthor" required></div>
+                    <div class="col-md-6"><label class="form-label">出版社</label><input type="text" class="form-control" id="fPublisher"></div>
+                    <div class="col-md-4"><label class="form-label">出版年份</label><input type="number" class="form-control" id="fPublishYear"></div>
+                    <div class="col-md-4"><label class="form-label">分类</label><input type="text" class="form-control" id="fCategory"></div>
+                    <div class="col-md-4"><label class="form-label">价格</label><input type="number" step="0.01" class="form-control" id="fPrice"></div>
+                    <div class="col-md-4"><label class="form-label">馆藏数量</label><input type="number" class="form-control" id="fTotalCopies" required></div>
+                    <div class="col-md-4"><label class="form-label">存放位置</label><input type="text" class="form-control" id="fLocation"></div>
+                    <div class="col-md-4"><label class="form-label">封面图片</label><input type="text" class="form-control" id="fCoverImage" placeholder="/images/books/xxx.jpg"></div>
+                    <div class="col-12"><label class="form-label">图书简介</label><textarea class="form-control" id="fDescription" rows="3"></textarea></div>
+                </div>
+            </form>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+            <button type="button" class="btn btn-primary" onclick="saveBook()">保存</button>
+        </div>
+    </div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+<script src="common.js"></script>
+<script>
+let currentUser = null;
+let bookModal = null;
+
+async function init() {
+    currentUser = await checkAuth('admin');
+    if (!currentUser) return;
+    bookModal = new bootstrap.Modal(document.getElementById('bookModal'));
+    loadBooks();
+}
+
+async function loadBooks() {
+    const keyword = document.getElementById('bookKeyword').value;
+    const searchField = document.getElementById('bookSearchField').value;
+    const isActive = document.getElementById('bookActiveFilter').value;
+    const res = await apiRequest(`/api/admin/books?keyword=${encodeURIComponent(keyword)}&searchField=${encodeURIComponent(searchField)}&isActive=${isActive || ''}`);
+    const tbody = document.getElementById('bookTableBody');
+    if (res && res.code === 200) {
+        tbody.innerHTML = res.data.map(b => `
+            <tr>
+                <td>${b.bookId}</td>
+                <td><img src="${b.coverImage || 'images/default-course.jpg'}" style="width:40px;height:50px;object-fit:cover;border-radius:4px;" onerror="this.src='images/default-course.jpg'"></td>
+                <td>${b.isbn || '-'}</td>
+                <td><strong>${b.title}</strong></td>
+                <td>${b.author || '-'}</td>
+                <td>${b.publisher || '-'}</td>
+                <td>${b.category || '-'}</td>
+                <td>${b.totalCopies || 0} / ${b.availableCopies || 0}</td>
+                <td><span class="status-badge ${b.isActive ? 'status-returned' : 'status-overdue'}">${b.isActive ? '启用' : '停用'}</span></td>
+                <td>
+                    <button class="btn btn-sm btn-outline-primary me-1" onclick="editBook(${b.bookId})"><i class="fas fa-edit"></i></button>
+                    ${b.isActive ? `<button class="btn btn-sm btn-outline-warning" onclick="toggleBook(${b.bookId},'disable')"><i class="fas fa-ban"></i></button>` : `<button class="btn btn-sm btn-outline-success" onclick="toggleBook(${b.bookId},'enable')"><i class="fas fa-check"></i></button>`}
+                </td>
+            </tr>`).join('');
+    } else { tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted">暂无数据</td></tr>'; }
+}
+
+function showBookModal(bookId) {
+    document.getElementById('bookForm').reset();
+    document.getElementById('editBookId').value = '';
+    document.getElementById('bookModalTitle').textContent = '新增图书';
+    if (bookId) {
+        document.getElementById('bookModalTitle').textContent = '编辑图书';
+        // load existing data
+        apiRequest(`/api/admin/books`).then(res => {
+            if (res && res.code === 200) {
+                const book = res.data.find(b => b.bookId === bookId);
+                if (book) {
+                    document.getElementById('editBookId').value = book.bookId;
+                    document.getElementById('fIsbn').value = book.isbn || '';
+                    document.getElementById('fTitle').value = book.title || '';
+                    document.getElementById('fAuthor').value = book.author || '';
+                    document.getElementById('fPublisher').value = book.publisher || '';
+                    document.getElementById('fPublishYear').value = book.publishYear || '';
+                    document.getElementById('fCategory').value = book.category || '';
+                    document.getElementById('fPrice').value = book.price || '';
+                    document.getElementById('fTotalCopies').value = book.totalCopies || '';
+                    document.getElementById('fLocation').value = book.location || '';
+                    document.getElementById('fCoverImage').value = book.coverImage || '';
+                    document.getElementById('fDescription').value = book.description || '';
+                }
+            }
+        });
+    }
+    bookModal.show();
+}
+
+function editBook(bookId) { showBookModal(bookId); }
+
+async function saveBook() {
+    const bookId = document.getElementById('editBookId').value;
+    const data = {
+        isbn: document.getElementById('fIsbn').value,
+        title: document.getElementById('fTitle').value,
+        author: document.getElementById('fAuthor').value,
+        publisher: document.getElementById('fPublisher').value,
+        publishYear: parseInt(document.getElementById('fPublishYear').value) || null,
+        category: document.getElementById('fCategory').value,
+        price: parseFloat(document.getElementById('fPrice').value) || null,
+        totalCopies: parseInt(document.getElementById('fTotalCopies').value) || 0,
+        location: document.getElementById('fLocation').value,
+        coverImage: document.getElementById('fCoverImage').value,
+        description: document.getElementById('fDescription').value
+    };
+    const url = bookId ? `/api/admin/books/${bookId}` : '/api/admin/books';
+    const method = bookId ? 'PUT' : 'POST';
+    const res = await apiRequest(url, { method, body: data });
+    if (res && res.code === 200) {
+        bookModal.hide();
+        await showAlert(bookId ? '图书修改成功' : '图书新增成功');
+        loadBooks();
+    } else { await showAlert(res?.message || '操作失败'); }
+}
+
+async function toggleBook(bookId, action) {
+    const confirmed = await showConfirm(`确定要${action === 'enable' ? '启用' : '停用'}该图书吗？`);
+    if (!confirmed) return;
+    const res = await apiRequest(`/api/admin/books/${bookId}/${action}`, { method: 'PUT' });
+    if (res && res.code === 200) { await showAlert(res.message); loadBooks(); }
+    else { await showAlert(res?.message || '操作失败'); }
+}
+
+async function loadBorrows() {
+    const keyword = document.getElementById('borrowKeyword').value;
+    const status = document.getElementById('borrowStatusFilter').value;
+    const res = await apiRequest(`/api/admin/borrows?keyword=${encodeURIComponent(keyword)}&status=${encodeURIComponent(status)}`);
+    const tbody = document.getElementById('borrowTableBody');
+    if (res && res.code === 200) {
+        tbody.innerHTML = res.data.map(r => `
+            <tr>
+                <td>${r.recordId}</td>
+                <td>${r.readerName || r.username}</td>
+                <td>${r.bookTitle}</td>
+                <td>${r.isbn || '-'}</td>
+                <td>${r.borrowDate || '-'}</td>
+                <td>${r.dueDate || '-'}</td>
+                <td>${r.returnDate || '-'}</td>
+                <td><span class="status-badge ${r.status === 'borrowing' ? 'status-borrowing' : 'status-returned'}">${r.status === 'borrowing' ? '借阅中' : '已归还'}</span></td>
+                <td>${r.fineAmount ? '¥' + r.fineAmount : '-'}</td>
+                <td>${r.status === 'borrowing' ? `<button class="btn btn-sm btn-outline-success" onclick="returnBook(${r.recordId})"><i class="fas fa-undo me-1"></i>归还</button>` : '-'}</td>
+            </tr>`).join('');
+    } else { tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted">暂无数据</td></tr>'; }
+}
+
+async function returnBook(recordId) {
+    const confirmed = await showConfirm('确定要归还该图书吗？');
+    if (!confirmed) return;
+    const res = await apiRequest(`/api/admin/borrows/${recordId}/return`, { method: 'POST' });
+    if (res && res.code === 200) { await showAlert('归还成功'); loadBorrows(); loadBooks(); }
+    else { await showAlert(res?.message || '操作失败'); }
+}
+
+document.getElementById('bookKeyword').addEventListener('keyup', e => { if (e.key === 'Enter') loadBooks(); });
+document.getElementById('borrowKeyword').addEventListener('keyup', e => { if (e.key === 'Enter') loadBorrows(); });
+document.querySelector('a[href="#borrowsTab"]').addEventListener('click', loadBorrows);
+
+init();
+</script>
+</body>
+</html>
